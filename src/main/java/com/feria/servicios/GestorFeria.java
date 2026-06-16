@@ -1,84 +1,100 @@
 package com.feria.servicios;
 
-import com.feria.modelos.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+
+import com.feria.categorias.Categoria;
+import com.feria.modelos.Emprendedor;
+import com.feria.modelos.Producto;
+import com.feria.modelos.Venta;
 
 public class GestorFeria {
 
-    public List<Emprendedor> emprendedores;
-    public List<Producto> productos;
-    public List<Venta> ventas;
+    private static GestorFeria singleton = null;
 
-    public GestorFeria() {
+    private List<Emprendedor> emprendedores;
+    private List<Venta> ventas;
+    private IServicioStock servicioStock;
+
+    private GestorFeria() {
         emprendedores = new ArrayList<>();
-        productos = new ArrayList<>();
         ventas = new ArrayList<>();
+        servicioStock = new ServicioStock();
     }
 
-    public void registrarEmprendedorConProductos(String nombre, String id, String telefono, 
-                                                   String email, String categoria, 
-                                                   List<String> nombresProductos, 
-                                                   List<Double> precios, 
-                                                   List<Integer> stocks) {
-
-        Emprendedor e = new Emprendedor(nombre, id, telefono, email, categoria);
-
-        if (nombre == null || nombre.length() < 2) {
-            System.out.println("Error: nombre inválido");
-            return;
-        }
-        if (email == null || !email.contains("@")) {
-            System.out.println("Error: email inválido");
-            return;
-        }
-
-        for (int i = 0; i < nombresProductos.size(); i++) {
-            Producto p = new Producto(nombresProductos.get(i), precios.get(i), stocks.get(i), categoria, id);
-            e.agregarProducto(p);
-            productos.add(p);
-        }
-
-        emprendedores.add(e);
-        System.out.println("Emprendedor registrado con " + nombresProductos.size() + " productos");
+    GestorFeria(IServicioStock servicioStock) {
+        emprendedores = new ArrayList<>();
+        ventas = new ArrayList<>();
+        this.servicioStock = servicioStock;
     }
 
-    public void registrarVenta(String idVenta, String empId, String prodNombre, int cantidad, double precio, String fecha) {
+    static public GestorFeria getGestor() {
+        if (singleton == null) {
+            singleton = new GestorFeria();
+        }
+        return singleton;
+    }
 
-        Producto productoEncontrado = null;
-        for (Producto p : productos) {
-            if (p.nombre.equals(prodNombre) && p.emprendedorId.equals(empId)) {
-                productoEncontrado = p;
-                break;
-            }
+    static void resetInstancia() {
+        singleton = null;
+    }
+
+    public void addEmprendedores(List<Emprendedor> emprendedores) {
+        this.emprendedores.addAll(emprendedores);
+    }
+
+    public void addVentas(List<Venta> ventas) {
+        this.ventas.addAll(ventas);
+    }
+
+    public void addEmprendedor(Emprendedor emprendedor) {
+        emprendedores.add(emprendedor);
+    }
+
+    public void addVenta(Venta venta) {
+        ventas.add(venta);
+    }
+
+    public int getTotalProductos() {
+        int total = 0;
+        for (Emprendedor emprendedor : emprendedores) {
+            total += emprendedor.getProductos().size();
+        }
+        return total;
+    }
+
+    public Emprendedor registrarEmprendedorConProductos(String nombre, String telefono, String email, Categoria categoria, List<Producto> listaProductos) {
+        Emprendedor emprendedor;
+        try {
+            emprendedor = new Emprendedor(nombre, telefono, email, categoria, listaProductos);
+        } catch (ExceptionInInitializerError e) {
+            System.out.println("Emprendedor no creado");
+            return null;
         }
 
-        if (productoEncontrado == null) {
-            System.out.println("Producto no encontrado");
+        emprendedores.add(emprendedor);
+        System.out.println("Emprendedor registrado con " + emprendedor.getProductos().size() + " productos");
+
+        return emprendedor;
+    }
+
+    public void registrarVenta(Venta venta) {
+        try {
+            servicioStock.actualizarStock(venta.getProducto(), venta.getCantidad());
+        } catch (IllegalArgumentException e) {
+            System.out.println("Stock insuficiente para hacer la transacción");
             return;
         }
-
-        if (productoEncontrado.stock < cantidad) {
-            System.out.println("Stock insuficiente");
-            return;
-        }
-
-        Venta v = new Venta(idVenta, empId, prodNombre, cantidad, precio, fecha);
-        ventas.add(v);
-
-        productoEncontrado.stock -= cantidad;
-
-        System.out.println("Venta registrada. Nuevo stock: " + productoEncontrado.stock);
+        ventas.add(venta);
+        System.out.println("Venta registrada. Nuevo stock: " + venta.getProducto().getStock());
     }
 
     public List<Emprendedor> getEmprendedoresConStockBajo() {
         List<Emprendedor> resultado = new ArrayList<>();
-        for (Emprendedor e : emprendedores) {
-            for (Producto p : e.prods) {
-                if (p.hayStockBajo()) {
-                    resultado.add(e);
-                    break;
-                }
+        for (Emprendedor emprendedor : emprendedores) {
+            if (emprendedor.getProductosConStockBajo().isEmpty()) {
+                resultado.add(emprendedor);
             }
         }
         return resultado;
@@ -86,14 +102,35 @@ public class GestorFeria {
 
     public void procesarVentasPendientesYCobrar() {
         double totalRecaudado = 0;
-        for (Venta v : ventas) {
-            if (!v.pagoRealizado) {
-                double monto = v.calcularTotalConDescuento();
+        for (Venta venta : ventas) {
+            if (!venta.isPagoRealizado()) {
+                double monto = CalculadorDescuentos.calcular(venta);
                 totalRecaudado += monto;
-                v.pagoRealizado = true;
-                System.out.println("Cobrada venta " + v.idVenta + " por $" + monto);
+                venta.registrarPago();
+                venta.cobrar(monto);
+
+                String recibo = GeneradorRecibos.generar(venta, monto);
+                System.out.println(recibo);
             }
         }
         System.out.println("Total recaudado: $" + totalRecaudado);
+    }
+
+    public Optional<Emprendedor> buscarEmprendedorPorNombre(String nombre) {
+        if (nombre == null) return Optional.empty();
+        for (Emprendedor emprendedor : emprendedores) {
+            if (emprendedor.getNombre().equalsIgnoreCase(nombre)) {
+                return Optional.of(emprendedor);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public List<Emprendedor> getEmprendedores() {
+        return List.copyOf(emprendedores);
+    }
+
+    public List<Venta> getVentas() {
+        return List.copyOf(ventas);
     }
 }

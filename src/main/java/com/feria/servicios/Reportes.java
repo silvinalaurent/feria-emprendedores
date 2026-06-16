@@ -1,15 +1,18 @@
 package com.feria.servicios;
 
-import com.feria.modelos.*;
+import com.feria.categorias.Categoria;
+import com.feria.modelos.Emprendedor;
+import com.feria.modelos.Venta;
 
-public class Reportes {
+abstract public class Reportes {
 
-    public String generarReportePorCategoria(GestorFeria gestor, String categoria) {
-        String reporte = "=== REPORTE DE EMPRENDEDORES - CATEGORÍA: " + categoria + " ===\n";
+    static public String generarReportePorCategoria(GestorFeria gestor, Categoria categoria) {
+        String reporte = "=== REPORTE DE EMPRENDEDORES - CATEGORIA: " + categoria.getNombre() + " ===\n";
 
-        for (Emprendedor e : gestor.emprendedores) {
-            if (e.cat.equals(categoria)) {
-                reporte += e.mostrarInfoYValidar();
+        for (Emprendedor emprendedor : gestor.getEmprendedores()) {
+            if (emprendedor.getCategoria().equals(categoria)) {
+                reporte += emprendedor.mostrarInfo();
+                reporte += emprendedor.validarConInfo();
                 reporte += "---\n";
             }
         }
@@ -17,46 +20,33 @@ public class Reportes {
         return reporte;
     }
 
-    public String generarReportePorCategoriaAlternativo(GestorFeria gestor, String cat) {
-        String resultado = "REPORTE CATEGORIA " + cat + "\n";
-        for (Emprendedor e : gestor.emprendedores) {
-            if (e.cat.equals(cat)) {
-                resultado += e.getNombre() + "\n";
+    static public String getEmprendedoresPorCategoria(GestorFeria gestor, Categoria categoria) {
+        String resultado = "REPORTE CATEGORIA " + categoria.getNombre() + "\n";
+        for (Emprendedor emprendedor : gestor.getEmprendedores()) {
+            if (emprendedor.getCategoria().equals(categoria)) {
+                resultado += emprendedor.getNombre() + "\n";
             }
         }
         return resultado;
     }
 
-    public double calcularVentasTotales(GestorFeria gestor) {
+    static public double calcularVentasTotales(GestorFeria gestor) {
         double total = 0;
-        for (Venta v : gestor.ventas) {
-            total += v.calcularTotalConDescuento();
+        for (Venta venta : gestor.getVentas()) {
+            total += CalculadorDescuentos.calcular(venta);
         }
         return total;
     }
 
-    public void imprimirResumenEjecutivo(GestorFeria gestor) {
+    static public void imprimirResumenEjecutivo(GestorFeria gestor) {
         System.out.println("========== RESUMEN EJECUTIVO ==========");
-        System.out.println("Total emprendedores: " + gestor.emprendedores.size());
-        System.out.println("Total productos: " + gestor.productos.size());
-        System.out.println("Total ventas: " + gestor.ventas.size());
+        System.out.println("Total emprendedores: " + gestor.getEmprendedores().size());
+        System.out.println("Total productos: " + gestor.getTotalProductos());
+        System.out.println("Total ventas: " + gestor.getVentas().size());
 
-        double totalVentas = 0;
-        for (Venta v : gestor.ventas) {
-            totalVentas += v.calcularTotalConDescuento();
-        }
-        System.out.println("Total facturado: $" + totalVentas);
+        System.out.println("Total facturado: $" + calcularVentasTotales(gestor));
 
-        int emprendedoresStockBajo = 0;
-        for (Emprendedor e : gestor.emprendedores) {
-            for (Producto p : e.prods) {
-                if (p.stock < 5) {
-                    emprendedoresStockBajo++;
-                    break;
-                }
-            }
-        }
-        System.out.println("Emprendedores con stock bajo: " + emprendedoresStockBajo);
+        System.out.println("Emprendedores con stock bajo: " + gestor.getEmprendedoresConStockBajo().size());
         System.out.println("=======================================");
     }
 }
